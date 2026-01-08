@@ -41,8 +41,8 @@ namespace execq
             void shutdown();
             
         private:
-            std::atomic_bool m_shouldQuit { false };
-            std::atomic_bool m_checkNextTask { false };
+            bool m_shouldQuit = false;
+            bool m_checkNextTask = false;
             std::condition_variable m_condition;
             std::mutex m_mutex;
             std::unique_ptr<std::thread> m_thread;
@@ -82,27 +82,31 @@ execq::impl::ThreadWorker::~ThreadWorker()
 
 bool execq::impl::ThreadWorker::notifyWorker()
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    if (m_checkNextTask)
     {
-        return false;
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_checkNextTask)
+        {
+            return false;
+        }
+
+        m_checkNextTask = true;
+        if (!m_thread)
+        {
+            m_thread.reset(new std::thread(&ThreadWorker::threadMain, this));
+        }
     }
-    
-    m_checkNextTask = true;
-    if (!m_thread)
-    {
-        m_thread.reset(new std::thread(&ThreadWorker::threadMain, this));
-    }
-    
+
     m_condition.notify_one();
-    
+
     return true;
 }
 
 void execq::impl::ThreadWorker::shutdown()
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    m_shouldQuit = true;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_shouldQuit = true;
+    }
     m_condition.notify_one();
 }
 
@@ -110,30 +114,35 @@ void execq::impl::ThreadWorker::threadMain()
 {
     while (true)
     {
-        if (m_shouldQuit)
         {
-            break;
+            std::unique_lock<std::mutex> lock(m_mutex);
+            while (!m_checkNextTask && !m_shouldQuit)
+            {
+                m_condition.wait(lock);
+            }
+
+            if (m_shouldQuit)
+            {
+                break;
+            }
         }
-        
-        m_checkNextTask = false;
-        Task task = m_provider.nextTask();
-        if (task.valid())
+
+        while (true)
         {
-            task();
-            continue;
+            Task task = m_provider.nextTask();
+            if (task.valid())
+            {
+                task();
+            }
+            else
+            {
+                break;
+            }
         }
-        
-        std::unique_lock<std::mutex> lock(m_mutex);
-        if (m_checkNextTask)
+
         {
-            continue;
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_checkNextTask = false;
         }
-        
-        if (m_shouldQuit)
-        {
-            break;
-        }
-        
-        m_condition.wait(lock);
     }
 }
