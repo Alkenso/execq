@@ -25,6 +25,10 @@
 #include "execq.h"
 #include "ExecutionStream.h"
 
+#if !defined(__cpp_exceptions)
+#   include <cstdio>
+#endif
+
 namespace
 {
     uint32_t GetOptimalThreadCount()
@@ -51,7 +55,12 @@ std::shared_ptr<execq::IExecutionPool> execq::CreateExecutionPool(const uint32_t
 {
     if (!threadCount)
     {
+#if defined(__cpp_exceptions)
         throw std::runtime_error("Failed to create IExecutionPool: thread count could not be zero.");
+#else
+        (void)std::fprintf(stderr, "Failed to create IExecutionPool: thread count could not be zero.");
+        abort();
+#endif
     }
     else if (threadCount == 1)
     {

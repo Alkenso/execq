@@ -186,10 +186,13 @@ execq::impl::Task execq::impl::ExecutionQueue<R, T>::nextTask()
 template <typename R, typename T>
 void execq::impl::ExecutionQueue<R, T>::execute(T&& object, std::promise<void>& promise, const std::atomic_bool& canceled)
 {
+#if defined(__cpp_exceptions)
     try
     {
+#endif
         m_executor(canceled, std::move(object));
         promise.set_value();
+#if defined(__cpp_exceptions)
     }
     catch(...)
     {
@@ -200,15 +203,19 @@ void execq::impl::ExecutionQueue<R, T>::execute(T&& object, std::promise<void>& 
         catch(...)
         {} // set_exception() may throw too
     }
+#endif
 }
 
 template <typename R, typename T>
 template <typename Y>
 void execq::impl::ExecutionQueue<R, T>::execute(T&& object, std::promise<Y>& promise, const std::atomic_bool& canceled)
 {
+#if defined(__cpp_exceptions)
     try
     {
+#endif
         promise.set_value(m_executor(canceled, std::move(object)));
+#if defined(__cpp_exceptions)
     }
     catch(...)
     {
@@ -219,6 +226,7 @@ void execq::impl::ExecutionQueue<R, T>::execute(T&& object, std::promise<Y>& pro
         catch(...)
         {} // set_exception() may throw too
     }
+#endif
 }
 
 template <typename R, typename T>
